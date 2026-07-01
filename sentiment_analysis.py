@@ -12,6 +12,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import seaborn as sns
 import re, string
+from pathlib import Path
 
 import nltk
 from nltk.corpus import stopwords
@@ -26,6 +27,10 @@ from sklearn.svm import LinearSVC
 from sklearn.metrics import (accuracy_score, classification_report,
                              confusion_matrix, f1_score)
 
+PROJECT_ROOT = Path(__file__).resolve().parent
+DATASET_PATH = PROJECT_ROOT / "twitter_sentiment_data.csv"
+OUTPUT_PATH = PROJECT_ROOT / "sentiment_analysis_results.png"
+
 print("=" * 55)
 print("  🐦 SENTIMENT ANALYSIS ON TWITTER DATA")
 print("     AI Internship Project — CodecTechnologies")
@@ -33,7 +38,7 @@ print("=" * 55)
 
 # ── 1. LOAD DATA ─────────────────────────────────────────────
 print("\n[1/6] Loading dataset ...")
-df = pd.read_csv("/home/claude/twitter_sentiment_data.csv")
+df = pd.read_csv(DATASET_PATH)
 print(f"      Total tweets: {len(df)}")
 print(df["sentiment"].value_counts())
 
@@ -182,10 +187,9 @@ ax.set_xlabel("TF-IDF Coefficient"); ax.grid(alpha=0.3, axis="x")
 ax.tick_params(axis="y", labelsize=7)
 
 plt.tight_layout()
-out = "/mnt/user-data/outputs/sentiment_analysis_results.png"
-plt.savefig(out, dpi=150, bbox_inches="tight")
+plt.savefig(OUTPUT_PATH, dpi=150, bbox_inches="tight")
 plt.close()
-print("      Charts saved ✅")
+print(f"      Charts saved to {OUTPUT_PATH}")
 
 # ── CLASSIFICATION REPORT ────────────────────────────────────
 print(f"\n{'─'*55}")
