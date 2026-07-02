@@ -1,10 +1,11 @@
 # ============================================================
-#  Sentiment Analysis on Twitter Data — AI Internship Project
+#  Sentiment Analysis on Twitter Data - AI Internship Project
 #  Author : Your Name  |  Internship: CodecTechnologies
 #  Tech   : Python | NLTK | scikit-learn | matplotlib
 # ============================================================
 
-import warnings; warnings.filterwarnings("ignore")
+from pathlib import Path
+import warnings
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -26,14 +27,24 @@ from sklearn.svm import LinearSVC
 from sklearn.metrics import (accuracy_score, classification_report,
                              confusion_matrix, f1_score)
 
+warnings.filterwarnings("ignore")
+
 print("=" * 55)
 print("  🐦 SENTIMENT ANALYSIS ON TWITTER DATA")
-print("     AI Internship Project — CodecTechnologies")
+print("     AI Internship Project - CodecTechnologies")
 print("=" * 55)
+
+BASE_DIR = Path(__file__).resolve().parent
+DATA_PATH = BASE_DIR / "twitter_sentiment_data.csv"
+OUTPUT_DIR = BASE_DIR / "outputs"
+OUTPUT_DIR.mkdir(exist_ok=True)
 
 # ── 1. LOAD DATA ─────────────────────────────────────────────
 print("\n[1/6] Loading dataset ...")
-df = pd.read_csv("/home/claude/twitter_sentiment_data.csv")
+df = pd.read_csv(DATA_PATH)
+df = df.dropna(subset=["tweet", "sentiment"]).copy()
+df["tweet"] = df["tweet"].astype(str).str.strip()
+df = df[df["tweet"] != ""].copy()
 print(f"      Total tweets: {len(df)}")
 print(df["sentiment"].value_counts())
 
@@ -43,7 +54,10 @@ stop_words = set(stopwords.words("english"))
 lemmatizer = WordNetLemmatizer()
 
 def clean_tweet(text):
-    text = text.lower()
+    if pd.isna(text):
+        return ""
+
+    text = str(text).lower()
     text = re.sub(r"http\S+|www\S+", "", text)       # remove URLs
     text = re.sub(r"@\w+|#\w+", "", text)             # remove mentions/hashtags
     text = re.sub(r"[^a-z\s]", "", text)              # remove special chars
@@ -104,7 +118,7 @@ colors      = ["#F44336", "#FF9800", "#4CAF50"]
 fig, axes = plt.subplots(2, 3, figsize=(18, 11))
 fig.suptitle("Sentiment Analysis on Twitter Data", fontsize=16, fontweight="bold")
 
-# Plot 1 — Sentiment distribution
+# Plot 1 - Sentiment distribution
 ax = axes[0,0]
 counts = df["sentiment"].value_counts()
 bars = ax.bar(counts.index, counts.values,
@@ -115,7 +129,7 @@ for bar, v in zip(bars, counts.values):
 ax.set_title("Tweet Sentiment Distribution")
 ax.set_ylabel("Count"); ax.grid(alpha=0.3, axis="y")
 
-# Plot 2 — VADER compound score distribution
+# Plot 2 - VADER compound score distribution
 ax = axes[0,1]
 for sentiment, color in zip(["positive","neutral","negative"], colors[::-1]):
     subset = df[df["sentiment"]==sentiment]["vader_compound"]
@@ -124,7 +138,7 @@ ax.set_title("VADER Compound Score Distribution")
 ax.set_xlabel("Compound Score"); ax.set_ylabel("Frequency")
 ax.legend(); ax.grid(alpha=0.3)
 
-# Plot 3 — Confusion matrix (best model)
+# Plot 3 - Confusion matrix (best model)
 ax = axes[0,2]
 cm = confusion_matrix(y_te, best["pred"])
 sns.heatmap(cm, annot=True, fmt="d", cmap="Blues", ax=ax,
@@ -132,7 +146,7 @@ sns.heatmap(cm, annot=True, fmt="d", cmap="Blues", ax=ax,
 ax.set_title(f"Confusion Matrix\n({best_name})")
 ax.set_ylabel("Actual"); ax.set_xlabel("Predicted")
 
-# Plot 4 — Model accuracy comparison
+# Plot 4 - Model accuracy comparison
 ax = axes[1,0]
 names = list(results.keys())
 accs  = [results[n]["acc"] for n in names]
@@ -147,7 +161,7 @@ for i, (a, f) in enumerate(zip(accs, f1s)):
     ax.text(i-w/2, a+0.01, f"{a:.3f}", ha="center", fontsize=7, fontweight="bold")
     ax.text(i+w/2, f+0.01, f"{f:.3f}", ha="center", fontsize=7, fontweight="bold")
 
-# Plot 5 — VADER scores by sentiment (boxplot)
+# Plot 5 - VADER scores by sentiment (boxplot)
 ax = axes[1,1]
 data_box = [df[df["sentiment"]==s]["vader_compound"].values
             for s in ["negative","neutral","positive"]]
@@ -159,7 +173,7 @@ ax.set_title("VADER Compound Score by Sentiment")
 ax.set_ylabel("Compound Score"); ax.grid(alpha=0.3, axis="y")
 ax.axhline(0, color="gray", linestyle="--", linewidth=0.8)
 
-# Plot 6 — Top TF-IDF words per class (LR coefficients)
+# Plot 6 - Top TF-IDF words per class (LR coefficients)
 ax = axes[1,2]
 lr_model  = results["Logistic Regression"]["model"]
 feature_names = np.array(tfidf.get_feature_names_out())
@@ -182,14 +196,14 @@ ax.set_xlabel("TF-IDF Coefficient"); ax.grid(alpha=0.3, axis="x")
 ax.tick_params(axis="y", labelsize=7)
 
 plt.tight_layout()
-out = "/mnt/user-data/outputs/sentiment_analysis_results.png"
+out = OUTPUT_DIR / "sentiment_analysis_results.png"
 plt.savefig(out, dpi=150, bbox_inches="tight")
 plt.close()
 print("      Charts saved ✅")
 
 # ── CLASSIFICATION REPORT ────────────────────────────────────
 print(f"\n{'─'*55}")
-print(f"  CLASSIFICATION REPORT — {best_name}")
+print(f"  CLASSIFICATION REPORT - {best_name}")
 print(f"{'─'*55}")
 print(classification_report(y_te, best["pred"], target_names=label_names))
 
