@@ -1,9 +1,11 @@
 # ============================================================
-#  Sentiment Analysis on Twitter Data — AI Internship Project
+#  Sentiment Analysis on Twitter Data - AI Internship Project
 #  Author : Your Name  |  Internship: CodecTechnologies
 #  Tech   : Python | NLTK | scikit-learn | matplotlib
 # ============================================================
 
+import argparse
+from pathlib import Path
 import warnings; warnings.filterwarnings("ignore")
 import numpy as np
 import pandas as pd
@@ -26,18 +28,38 @@ from sklearn.svm import LinearSVC
 from sklearn.metrics import (accuracy_score, classification_report,
                              confusion_matrix, f1_score)
 
+from xquik_export import load_xquik_rows
+
+DEFAULT_INPUT_PATH = Path(__file__).with_name("twitter_sentiment_data.csv")
+DEFAULT_OUTPUT_PATH = Path(__file__).with_name("sentiment_analysis_results.png")
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Train and visualize sentiment models for tweet text.")
+    parser.add_argument("--input", default=str(DEFAULT_INPUT_PATH), help="Input CSV or Xquik export path.")
+    parser.add_argument("--output", default=str(DEFAULT_OUTPUT_PATH), help="Output chart image path.")
+    parser.add_argument("--xquik-export", action="store_true", help="Read input as an exported Xquik JSON, JSONL, or CSV file.")
+    return parser.parse_args()
+
+
+args = parse_args()
+
 print("=" * 55)
 print("  🐦 SENTIMENT ANALYSIS ON TWITTER DATA")
-print("     AI Internship Project — CodecTechnologies")
+print("     AI Internship Project - CodecTechnologies")
 print("=" * 55)
 
-# ── 1. LOAD DATA ─────────────────────────────────────────────
+# 1. LOAD DATA
 print("\n[1/6] Loading dataset ...")
-df = pd.read_csv("/home/claude/twitter_sentiment_data.csv")
+if args.xquik_export:
+    df = pd.DataFrame(load_xquik_rows(args.input))
+else:
+    df = pd.read_csv(args.input)
 print(f"      Total tweets: {len(df)}")
-print(df["sentiment"].value_counts())
+if "sentiment" in df.columns:
+    print(df["sentiment"].value_counts())
 
-# ── 2. TEXT PREPROCESSING ────────────────────────────────────
+# 2. TEXT PREPROCESSING
 print("\n[2/6] Preprocessing text ...")
 stop_words = set(stopwords.words("english"))
 lemmatizer = WordNetLemmatizer()
@@ -56,15 +78,22 @@ print("      Sample cleaned tweet:")
 print(f"      Original : {df['tweet'].iloc[0][:60]}...")
 print(f"      Cleaned  : {df['clean_tweet'].iloc[0][:60]}...")
 
-# ── 3. VADER SENTIMENT SCORES ────────────────────────────────
+# 3. VADER SENTIMENT SCORES
 print("\n[3/6] Adding VADER sentiment scores ...")
 sia = SentimentIntensityAnalyzer()
 df["vader_compound"] = df["tweet"].apply(lambda x: sia.polarity_scores(x)["compound"])
 df["vader_pos"]      = df["tweet"].apply(lambda x: sia.polarity_scores(x)["pos"])
 df["vader_neg"]      = df["tweet"].apply(lambda x: sia.polarity_scores(x)["neg"])
 df["vader_neu"]      = df["tweet"].apply(lambda x: sia.polarity_scores(x)["neu"])
+if "sentiment" not in df.columns:
+    df["sentiment"] = np.select(
+        [df["vader_compound"] > 0.05, df["vader_compound"] < -0.05],
+        ["positive", "negative"],
+        default="neutral",
+    )
+    print("      Added VADER-derived sentiment labels for unlabeled input.")
 
-# ── 4. TF-IDF + TRAIN/TEST ───────────────────────────────────
+# 4. TF-IDF + TRAIN/TEST
 print("\n[4/6] Vectorizing & splitting ...")
 label_map = {"positive": 2, "neutral": 1, "negative": 0}
 df["label"] = df["sentiment"].map(label_map)
@@ -76,7 +105,7 @@ y = df["label"].values
 X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
 print(f"      Train: {X_tr.shape[0]} | Test: {X_te.shape[0]}")
 
-# ── 5. TRAIN MODELS ──────────────────────────────────────────
+# 5. TRAIN MODELS
 print("\n[5/6] Training models ...")
 models = {
     "Logistic Regression": LogisticRegression(max_iter=1000, random_state=42),
@@ -94,9 +123,9 @@ for name, m in models.items():
 
 best_name = max(results, key=lambda k: results[k]["acc"])
 best      = results[best_name]
-print(f"\n   ✅ Best Model → {best_name}  (Accuracy={best['acc']:.4f})")
+print(f"\n   ✅ Best Model -> {best_name}  (Accuracy={best['acc']:.4f})")
 
-# ── 6. PLOTS ─────────────────────────────────────────────────
+# 6. PLOTS
 print("\n[6/6] Generating visualizations ...")
 label_names = ["Negative", "Neutral", "Positive"]
 colors      = ["#F44336", "#FF9800", "#4CAF50"]
@@ -104,7 +133,7 @@ colors      = ["#F44336", "#FF9800", "#4CAF50"]
 fig, axes = plt.subplots(2, 3, figsize=(18, 11))
 fig.suptitle("Sentiment Analysis on Twitter Data", fontsize=16, fontweight="bold")
 
-# Plot 1 — Sentiment distribution
+# Plot 1 - Sentiment distribution
 ax = axes[0,0]
 counts = df["sentiment"].value_counts()
 bars = ax.bar(counts.index, counts.values,
@@ -115,7 +144,7 @@ for bar, v in zip(bars, counts.values):
 ax.set_title("Tweet Sentiment Distribution")
 ax.set_ylabel("Count"); ax.grid(alpha=0.3, axis="y")
 
-# Plot 2 — VADER compound score distribution
+# Plot 2 - VADER compound score distribution
 ax = axes[0,1]
 for sentiment, color in zip(["positive","neutral","negative"], colors[::-1]):
     subset = df[df["sentiment"]==sentiment]["vader_compound"]
@@ -124,7 +153,7 @@ ax.set_title("VADER Compound Score Distribution")
 ax.set_xlabel("Compound Score"); ax.set_ylabel("Frequency")
 ax.legend(); ax.grid(alpha=0.3)
 
-# Plot 3 — Confusion matrix (best model)
+# Plot 3 - Confusion matrix (best model)
 ax = axes[0,2]
 cm = confusion_matrix(y_te, best["pred"])
 sns.heatmap(cm, annot=True, fmt="d", cmap="Blues", ax=ax,
@@ -132,7 +161,7 @@ sns.heatmap(cm, annot=True, fmt="d", cmap="Blues", ax=ax,
 ax.set_title(f"Confusion Matrix\n({best_name})")
 ax.set_ylabel("Actual"); ax.set_xlabel("Predicted")
 
-# Plot 4 — Model accuracy comparison
+# Plot 4 - Model accuracy comparison
 ax = axes[1,0]
 names = list(results.keys())
 accs  = [results[n]["acc"] for n in names]
@@ -147,7 +176,7 @@ for i, (a, f) in enumerate(zip(accs, f1s)):
     ax.text(i-w/2, a+0.01, f"{a:.3f}", ha="center", fontsize=7, fontweight="bold")
     ax.text(i+w/2, f+0.01, f"{f:.3f}", ha="center", fontsize=7, fontweight="bold")
 
-# Plot 5 — VADER scores by sentiment (boxplot)
+# Plot 5 - VADER scores by sentiment (boxplot)
 ax = axes[1,1]
 data_box = [df[df["sentiment"]==s]["vader_compound"].values
             for s in ["negative","neutral","positive"]]
@@ -159,7 +188,7 @@ ax.set_title("VADER Compound Score by Sentiment")
 ax.set_ylabel("Compound Score"); ax.grid(alpha=0.3, axis="y")
 ax.axhline(0, color="gray", linestyle="--", linewidth=0.8)
 
-# Plot 6 — Top TF-IDF words per class (LR coefficients)
+# Plot 6 - Top TF-IDF words per class (LR coefficients)
 ax = axes[1,2]
 lr_model  = results["Logistic Regression"]["model"]
 feature_names = np.array(tfidf.get_feature_names_out())
@@ -182,18 +211,19 @@ ax.set_xlabel("TF-IDF Coefficient"); ax.grid(alpha=0.3, axis="x")
 ax.tick_params(axis="y", labelsize=7)
 
 plt.tight_layout()
-out = "/mnt/user-data/outputs/sentiment_analysis_results.png"
+out = args.output
+Path(out).parent.mkdir(parents=True, exist_ok=True)
 plt.savefig(out, dpi=150, bbox_inches="tight")
 plt.close()
 print("      Charts saved ✅")
 
-# ── CLASSIFICATION REPORT ────────────────────────────────────
+# CLASSIFICATION REPORT
 print(f"\n{'─'*55}")
-print(f"  CLASSIFICATION REPORT — {best_name}")
+print(f"  CLASSIFICATION REPORT - {best_name}")
 print(f"{'─'*55}")
 print(classification_report(y_te, best["pred"], target_names=label_names))
 
-# ── LIVE DEMO ────────────────────────────────────────────────
+# LIVE DEMO
 print("─"*55)
 print("  🎯 LIVE PREDICTION DEMO")
 print("─"*55)
